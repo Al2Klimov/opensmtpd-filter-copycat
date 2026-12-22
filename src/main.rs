@@ -1,8 +1,7 @@
+mod ffi;
 mod util;
 
-use mail_parser::MessageParser;
-use regex_automata::meta::Regex;
-use regex_syntax::hir::{Hir, Look};
+use ffi::{WordRegex, sender_names};
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, Write, stderr, stdin, stdout};
 use util::join_write_bytes;
@@ -112,65 +111,54 @@ fn main() -> std::io::Result<()> {
                                 "|{}",
                                 if match sessions.get(session) {
                                     None => true,
-                                    Some((rcpts, mail)) =>
-                                        match MessageParser::new().parse_headers(mail) {
-                                            None => {
-                                                writeln!(std_err, "Malformed eMail:")?;
-                                                std_err.write_all(mail)?;
-                                                writeln!(std_err, ".")?;
-                                                true
-                                            }
-                                            Some(mail) =>
-                                                match mail.from() {
-                                                    None => true,
-                                                    Some(from) => {
-                                                        let mut allow = true;
-                                                        let mut domains = HashSet::<&[u8]>::new();
+                                    Some((rcpts, mail)) => match sender_names(mail) {
+                                        None => {
+                                            writeln!(std_err, "Malformed eMail:")?;
+                                            std_err.write_all(mail)?;
+                                            writeln!(std_err, ".")?;
+                                            true
+                                        }
+                                        Some(names) => {
+                                            let mut allow = true;
+                                            let mut domains = HashSet::<&[u8]>::new();
 
-                                                        for rcpt in rcpts {
-                                                            match rcpt
-                                                                .rsplitn(2, |&sep| sep == b'@')
-                                                                .next()
-                                                            {
-                                                                None => {}
-                                                                Some(domain) => {
-                                                                    if domains.insert(domain) {
-                                                                        match Regex::builder().build_from_hir(&Hir::concat(vec![
-                                                                            Hir::look(Look::WordUnicode),
-                                                                            Hir::literal(domain),
-                                                                            Hir::look(Look::WordUnicode),
-                                                                        ])) {
-                                                                            Err(err) => {
-                                                                                write!(std_err, "Couldn't build regex from recipient domain '")?;
-                                                                                std_err.write_all(domain)?;
-                                                                                writeln!(std_err, "': {}", err)?;
-                                                                            }
-                                                                            Ok(rgx) => {
-                                                                                for addr in from.iter() {
-                                                                                    match addr.name {
-                                                                                        None => {}
-                                                                                        Some(ref name) => {
-                                                                                            if rgx.find(name.as_ref()).is_some() {
-                                                                                                write!(std_err, "Sender name contains recipient domain '")?;
-                                                                                                std_err.write_all(domain)?;
-                                                                                                writeln!(std_err, "': {}", name)?;
+                                            for rcpt in rcpts {
+                                                if let Some(domain) =
+                                                    rcpt.rsplitn(2, |&sep| sep == b'@').next()
+                                                    && domains.insert(domain)
+                                                {
+                                                    match WordRegex::new(domain) {
+                                                        Err(err) => {
+                                                            write!(
+                                                                std_err,
+                                                                "Couldn't build regex from recipient domain '"
+                                                            )?;
+                                                            std_err.write_all(domain)?;
+                                                            writeln!(std_err, "': {}", err)?;
+                                                        }
+                                                        Ok(rgx) => {
+                                                            for name in &names {
+                                                                if rgx.is_match(name) {
+                                                                    write!(
+                                                                        std_err,
+                                                                        "Sender name contains recipient domain '"
+                                                                    )?;
+                                                                    std_err.write_all(domain)?;
+                                                                    write!(std_err, "': ")?;
+                                                                    std_err.write_all(name)?;
+                                                                    writeln!(std_err)?;
 
-                                                                                                allow = false;
-                                                                                            }
-                                                                                        }
-                                                                                    }
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                    }
+                                                                    allow = false;
                                                                 }
                                                             }
                                                         }
-
-                                                        allow
                                                     }
-                                                },
-                                        },
+                                                }
+                                            }
+
+                                            allow
+                                        }
+                                    },
                                 } {
                                     writeln!(std_err, "Allowing")?;
                                     "proceed"
