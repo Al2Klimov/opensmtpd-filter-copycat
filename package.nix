@@ -1,4 +1,11 @@
-{ lib, rustPlatform }:
+{
+  lib,
+  pkg-config,
+  rustPlatform,
+  glib,
+  gmime3,
+  pcre2,
+}:
 
 let
   cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
@@ -14,6 +21,16 @@ rustPlatform.buildRustPackage {
   };
 
   cargoLock.lockFile = ./Cargo.lock;
+
+  nativeBuildInputs = [
+    pkg-config
+    rustPlatform.bindgenHook
+  ];
+  buildInputs = [
+    glib
+    gmime3
+    pcre2
+  ];
 
   meta = {
     license = lib.licenses.gpl3Only;

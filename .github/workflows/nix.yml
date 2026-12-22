@@ -8,6 +8,8 @@ on:
       - .github/workflows/nix.yml
       - package.nix
       - Cargo.*
+      - build.rs
+      - wrapper.h
       - src/**
       - tests/**
   pull_request:
@@ -15,6 +17,8 @@ on:
       - .github/workflows/nix.yml
       - package.nix
       - Cargo.*
+      - build.rs
+      - wrapper.h
       - src/**
       - tests/**
   schedule:
